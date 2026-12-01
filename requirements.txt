@@ -1,51 +1,34 @@
-# =====================================================
-# PawPrintAI - Animal Paw Print Classification
-# Python 3.10+
-# =====================================================
+# PawPrint AI - Python Dependency Requirements
+# Target Python Version: 3.10 / 3.11
+#
+# NOTE: This file pins TensorFlow/numpy for local installs. In Google Colab use
+# requirements-colab.txt instead — Colab already ships GPU-ready TensorFlow, and
+# downgrading it here can force a runtime restart.
 
-# =====================================================
-# CORE WEB FRAMEWORK & BACKEND
-# =====================================================
-Flask>=2.3.0,<3.0.0
+# Core Web Framework & API Backend
+Flask>=2.3.0,<4.0.0
 Flask-CORS>=4.0.0,<5.0.0
-Werkzeug>=2.3.0,<3.0.0
-Gunicorn>=21.2.0,<22.0.0
+Werkzeug>=2.3.0,<4.0.0
+Gunicorn>=21.2.0,<23.0.0
+Flask-Limiter>=3.5.0,<4.0.0
 
-# =====================================================
-# MACHINE LEARNING & DEEP LEARNING
-# =====================================================
-tensorflow>=2.13.0,<2.16.0
-keras>=2.13.0,<2.16.0
+# Deep Learning & Machine Learning
+tensorflow>=2.15.0,<2.17.0
+scikit-learn>=1.2.0,<1.6.0
+matplotlib>=3.7.0,<4.0.0
+seaborn>=0.13.0,<1.0.0
+
+# Computer Vision & Image Processing
 numpy>=1.23.0,<2.0.0
-scikit-learn>=1.2.0,<1.5.0
-
-# =====================================================
-# IMAGE PROCESSING & COMPUTER VISION
-# =====================================================
 opencv-python>=4.8.0,<5.0.0
 Pillow>=9.5.0,<11.0.0
-scikit-image>=0.21.0,<0.23.0
+scikit-image>=0.21.0,<0.25.0
 
-# =====================================================
-# DATA ANALYSIS & VISUALIZATION
-# =====================================================
-pandas>=1.5.0,<2.2.0
-matplotlib>=3.7.0,<3.9.0
-seaborn>=0.12.0,<0.14.0
-scipy>=1.10.0,<1.12.0
-
-# =====================================================
-# UTILITIES & HELPERS
-# =====================================================
+# Data Analysis & Utilities
+pandas>=1.5.0,<3.0.0
 python-dotenv>=1.0.0,<2.0.0
 tqdm>=4.65.0,<5.0.0
 
-# =====================================================
-# DEVELOPMENT & DEBUGGING (Optional)
-# =====================================================
-# Uncomment if needed for development
-# ipython>=8.12.0,<9.0.0
-# jupyter>=1.0.0,<2.0.0
-# black>=23.0.0,<24.0.0
-# pylint>=2.17.0,<3.0.0
-# pytest>=7.3.0,<8.0.0
+# Automated Testing (Development & CI)
+pytest>=7.4.0,<9.0.0
+pytest-cov>=4.1.0,<7.0.0

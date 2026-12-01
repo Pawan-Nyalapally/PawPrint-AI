@@ -1,21 +1,27 @@
-# backend/utils/segmentation.py
+"""
+Footprint Image Segmentation Utility.
+
+Segments primary footprint regions from noisy outdoor backgrounds using morphological operations and contour cropping.
+"""
 
 import cv2
 import numpy as np
 
 
-def segment_footprint(image_path: str, output_size=(224, 224)) -> np.ndarray:
+def segment_footprint(image_path: str, output_size: tuple[int, int] = (224, 224)) -> np.ndarray | None:
     """
-    Segments the footprint region from background.
+    Segment footprint region of interest (ROI) from background image.
 
-    - Robust to noisy outdoor backgrounds
-    - Flask-safe (never raises)
-    - Returns RGB image resized to output_size
+    Args:
+        image_path (str): File path to input image.
+        output_size (tuple): Output resolution (width, height).
+
+    Returns:
+        np.ndarray: Cropped and resized RGB image array, or None if image fails to load.
     """
-
     image = cv2.imread(image_path)
     if image is None:
-        return np.zeros((output_size[1], output_size[0], 3), dtype=np.uint8)
+        return None
 
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     blur = cv2.GaussianBlur(gray, (5, 5), 0)

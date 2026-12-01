@@ -19,4 +19,4 @@ ENV PYTHONUNBUFFERED=1
 
 EXPOSE 5000
 
-CMD ["python", "backend/app.py"]
+CMD ["gunicorn", "-c", "gunicorn.conf.py", "backend.app:app"]

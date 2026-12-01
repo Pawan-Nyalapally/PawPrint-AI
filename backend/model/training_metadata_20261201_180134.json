@@ -1,0 +1,113 @@
+{
+  "timestamp": "20261201_180134",
+  "backbone": "EfficientNetV2S",
+  "config": {
+    "training": {
+      "seed": 42,
+      "image_size": [
+        224,
+        224
+      ],
+      "batch_size": 32,
+      "epochs": 20,
+      "fine_tune_epochs": 45,
+      "learning_rate": 0.0001,
+      "fine_tune_learning_rate_factor": 5,
+      "label_smoothing": 0.03,
+      "mixed_precision": true,
+      "accuracy_target": [
+        0.7,
+        0.8
+      ]
+    },
+    "data": {
+      "train_dir": "dataset/classification/train",
+      "val_dir": "dataset/classification/val",
+      "test_dir": "dataset/classification/test",
+      "model_dir": "backend/model"
+    },
+    "species": [
+      "black_bear",
+      "bob_cat",
+      "coyote",
+      "goose",
+      "gray_fox",
+      "horse",
+      "mink",
+      "muledeer",
+      "raccoon",
+      "western_grey_squirrel"
+    ],
+    "augmentation": {
+      "rotation_range": 20,
+      "width_shift_range": 0.2,
+      "height_shift_range": 0.2,
+      "zoom_range": 0.2,
+      "horizontal_flip": true,
+      "vertical_flip": true,
+      "shear_range": 0.1,
+      "fill_mode": "reflect",
+      "brightness_range": [
+        0.75,
+        1.3
+      ],
+      "channel_shift_range": 5.0
+    },
+    "model": {
+      "base_model": "EfficientNetV2S",
+      "include_top": false,
+      "weights": "imagenet",
+      "dense_units": 512,
+      "dense_units_2": 256,
+      "dropout_rate": 0.3,
+      "dropout_rate_2": 0.2
+    },
+    "callbacks": {
+      "early_stopping_patience": 12,
+      "reduce_lr_patience": 4,
+      "reduce_lr_factor": 0.3,
+      "min_lr": 1e-07,
+      "fine_tune_layers": 200,
+      "monitor": "val_loss",
+      "checkpoint_monitor": "val_accuracy"
+    },
+    "validation": {
+      "min_images_per_class": 10,
+      "supported_formats": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".gif",
+        ".bmp"
+      ],
+      "minimum_image_side": 64,
+      "fail_on_small_images": false,
+      "allow_unexpected_classes": false
+    }
+  },
+  "num_classes": 10,
+  "class_indices": {
+    "black_bear": 0,
+    "bob_cat": 1,
+    "coyote": 2,
+    "goose": 3,
+    "gray_fox": 4,
+    "horse": 5,
+    "mink": 6,
+    "muledeer": 7,
+    "raccoon": 8,
+    "western_grey_squirrel": 9
+  },
+  "train_samples": 1719,
+  "val_samples": 229,
+  "test_samples": 482,
+  "accuracy_target": [
+    0.7,
+    0.8
+  ],
+  "final_metrics": {
+    "test_loss": 1.0399714708328247,
+    "test_accuracy": 0.7178423404693604,
+    "test_top3_accuracy": 0.8921161890029907
+  }
+}

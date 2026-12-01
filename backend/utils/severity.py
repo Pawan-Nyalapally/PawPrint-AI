@@ -1,27 +1,33 @@
-# backend/utils/severity.py
+"""
+Severity and Risk Assessment Utility.
 
-from backend.utils.species_metadata import SPECIES_METADATA
+Maps identified animal species to qualitative wildness levels and human safety risk ratings.
+"""
+
+from backend.utils.species_metadata import ALIAS_TO_METADATA, normalize_name
 
 
-def estimate_severity(animal_name: str):
+def estimate_severity(animal_name: str) -> dict[str, str]:
     """
-    Returns wildness and human risk severity for an animal.
+    Retrieve wildness rating and human risk rating for a given species name.
 
-    Output keys:
-    - wildness
-    - human_risk
+    Args:
+        animal_name (str): Animal species name or alias.
+
+    Returns:
+        dict: {"wildness": str, "human_risk": str}
+              Returns "Unknown" values if species is unmapped or unknown.
     """
-
-    if not animal_name:
+    if not animal_name or animal_name.lower() == "unknown":
         return {"wildness": "Unknown", "human_risk": "Unknown"}
 
-    animal = animal_name.strip().lower()
+    query = normalize_name(animal_name)
+    meta = ALIAS_TO_METADATA.get(query)
 
-    for meta in SPECIES_METADATA.values():
-        if animal in meta["aliases"]:
-            return {
-                "wildness": meta["wildness"],
-                "human_risk": meta["human_risk"]
-            }
+    if meta:
+        return {
+            "wildness":   meta["wildness"],
+            "human_risk": meta["human_risk"],
+        }
 
     return {"wildness": "Unknown", "human_risk": "Unknown"}

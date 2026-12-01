@@ -27,8 +27,27 @@
     "log_file": "logs/app.log",
     "format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
   },
+  "inference": {
+    "tta": true,
+    "temperature": 1.0,
+    "confidence_gate": {
+      "enabled": true,
+      "min_confidence": 25.0,
+      "max_entropy": 2.2,
+      "min_top2_gap": 3.0
+    }
+  },
   "api": {
     "version": "1.0",
-    "name": "PawPrintAI Animal Classifier"
+    "name": "PawPrintAI Animal Classifier",
+    "disclaimer": "For educational and research use only. Do not use for wildlife safety or emergency decisions. Always consult local authorities or trained professionals.",
+    "validation": {
+      "footprint": {
+        "enabled": true,
+        "type": "mobilenet_v2",
+        "model_name": "MobileNetV2",
+        "threshold": 0.25
+      }
+    }
   }
 }

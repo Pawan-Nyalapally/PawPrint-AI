@@ -1,13 +1,15 @@
 """
-Targeted augmentation for elephant footprint images.
+Targeted Augmentation Script for Elephant Footprint Images (LEGACY).
+
+Generates additional realistic augmented samples for the elephant class
+using original non-augmented source images.
+
+⚠️ DEPRECATED: Elephant is no longer in the active 10-species dataset (config.json).
+This script is retained for reference only. For augmenting current classes,
+use scripts/balance_dataset.py --split train instead.
 
 Usage:
-    python3 scripts/elephant_targeted_aug.py <num_to_add>
-
-Notes:
-- Only ORIGINAL images are augmented (never aug_*, targeted_aug_*)
-- Safe to run multiple times
-- Designed for footprint realism
+    python scripts/elephant_targeted_aug.py <num_to_add>
 """
 
 import sys
@@ -26,7 +28,7 @@ VALID_EXTENSIONS = (".jpg", ".jpeg", ".png")
 
 
 def random_crop_resize(img):
-    """Random crop with resize, preserving footprint."""
+    """Random crop with resize, preserving footprint features."""
     w, h = img.size
     scale = RNG.uniform(0.7, 1.0)
     new_w, new_h = int(w * scale), int(h * scale)
@@ -39,6 +41,7 @@ def random_crop_resize(img):
 
 
 def color_jitter(img):
+    """Apply random brightness and contrast adjustments."""
     if RNG.random() < 0.7:
         img = ImageEnhance.Brightness(img).enhance(RNG.uniform(0.8, 1.2))
     if RNG.random() < 0.5:
@@ -47,19 +50,20 @@ def color_jitter(img):
 
 
 def maybe_blur(img):
+    """Apply subtle Gaussian blur."""
     if RNG.random() < 0.25:
         img = img.filter(ImageFilter.GaussianBlur(RNG.uniform(0.5, 2.0)))
     return img
 
 
 def maybe_cutout(img):
-    """Neutral cutout (dark patch), footprint-safe."""
+    """Apply small random dark patch cutout."""
     if RNG.random() < 0.25:
         w, h = img.size
         cw = int(RNG.uniform(0.08, 0.2) * w)
         ch = int(RNG.uniform(0.08, 0.2) * h)
-        x = RNG.randint(0, w - cw)
-        y = RNG.randint(0, h - ch)
+        x = RNG.randint(0, max(0, w - cw))
+        y = RNG.randint(0, max(0, h - ch))
 
         patch = Image.new("RGB", (cw, ch), (0, 0, 0))
         img.paste(patch, (x, y))
@@ -67,16 +71,14 @@ def maybe_cutout(img):
 
 
 def augment_image(path):
+    """Perform pipeline of random augmentations."""
     img = Image.open(path).convert("RGB")
-
     img = random_crop_resize(img)
 
-    # Small rotation with expand to avoid clipping
     if RNG.random() < 0.5:
         img = img.rotate(RNG.uniform(-12, 12), expand=True, fillcolor=(0, 0, 0))
         img = img.resize(IMAGE_SIZE, Image.BILINEAR)
 
-    # Horizontal flip
     if RNG.random() < 0.5:
         img = ImageOps.mirror(img)
 
@@ -88,7 +90,7 @@ def augment_image(path):
 
 
 def gather_original_sources():
-    """Gather only ORIGINAL images (no augmented ones)."""
+    """Gather non-augmented original elephant source images."""
     sources = []
 
     for base in [BASE_RAW, BASE_TRAIN]:
@@ -103,7 +105,7 @@ def gather_original_sources():
                 sources.append(os.path.join(base, f))
 
     if not sources:
-        raise SystemExit("❌ No original elephant images found")
+        raise SystemExit("Error: No original elephant source images found")
 
     return sources
 
@@ -118,8 +120,8 @@ def main(add_count):
         if f.lower().endswith(VALID_EXTENSIONS)
     ]
 
-    print(f"📊 Existing elephant train images: {len(existing)}")
-    print(f"➕ Targeted augmentations to add: {add_count}")
+    print(f"Existing elephant training images: {len(existing)}")
+    print(f"Targeted augmentations to generate: {add_count}")
 
     for i in range(add_count):
         src = RNG.choice(sources)
@@ -132,15 +134,15 @@ def main(add_count):
         aug.save(dst, quality=90)
 
         if (i + 1) % 20 == 0:
-            print(f"🔄 Created {i + 1}/{add_count} images")
+            print(f"Created {i + 1}/{add_count} images...")
 
-    print(f"✅ Finished: added {add_count} elephant images to {BASE_TRAIN}")
+    print(f"Augmentation complete: added {add_count} elephant images to {BASE_TRAIN}")
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python3 scripts/elephant_targeted_aug.py <num_to_add>")
-        raise SystemExit(1)
+        print("Usage: python scripts/elephant_targeted_aug.py <num_to_add>")
+        sys.exit(1)
 
     count = int(sys.argv[1])
     main(count)

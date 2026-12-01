@@ -1,0 +1,881 @@
+================================================================================
+PAWPRINT AI — COMPLETE TECHNICAL PROJECT ANALYSIS
+Generated: 2026-08-20
+Source: Actual codebase inspection (no invented features or metrics)
+================================================================================
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+WHAT PROBLEM DOES IT SOLVE?
+Wildlife researchers, park rangers, and field biologists often need to identify
+which animal left a footprint track in soil, mud, sand, or snow. PawPrint AI
+automates species identification from a single footprint photo and adds
+heuristic follow-up outputs (age group estimate, wildness level, human risk).
+
+MAIN OBJECTIVE
+Multi-class image classification of animal footprint photos into 6 species, served
+through a local web app with a REST API.
+
+INPUT
+A single footprint photograph uploaded as JPG/PNG (multipart/form-data field
+"name=file"), max ~10 MB.
+
+OUTPUT (JSON from POST /predict)
+- animal: predicted species slug (e.g. "black_bear") or "Unknown"
+- confidence: softmax probability as percentage (after TTA + temperature scaling)
+- estimated_age_group: Juvenile / Sub-Adult / Adult / Unknown (rule-based)
+- wildness_level: lookup from species metadata
+- human_risk_level: lookup from species metadata
+- debug_image: base64 JPEG with OpenCV contour overlay
+- request_id, disclaimer
+
+HOW SPECIES IS IDENTIFIED
+1. Optional pre-filter: MobileNetV2 (ImageNet) checks the image is plausibly a
+   footprint scene, not a person/object/pet photo.
+2. Image resized to 224×224, RGB, EfficientNetV2 preprocess_input scaling.
+3. Test-Time Augmentation: 5 views (original, H-flip, V-flip, 90°, 270°).
+4. EfficientNetV2-S (ImageNet transfer learning) outputs 6-class softmax.
+5. Predictions averaged across TTA views; temperature scaling (T=1.8) applied.
+6. Reject as "Unknown" if confidence below class threshold, entropy > 1.50, or
+   top-2 gap < 12%.
+
+AGE / RISK (NOT ML)
+After classification, OpenCV extracts footprint contour hull area (pixels).
+That area is compared to hard-coded per-species thresholds to label age group.
+Wildness and human risk are static lookup tables in species_metadata.py.
+
+END-TO-END FLOW (INTERVIEW VERSION)
+"PawPrint AI is a Flask web app that classifies animal footprint photos into
+six species using an EfficientNetV2-S CNN with transfer learning. A user uploads
+a photo; the backend validates the file, optionally rejects non-footprint images
+via a MobileNetV2 ImageNet filter, runs TTA inference, and returns the species
+with confidence. Separately, OpenCV contour analysis estimates age group from
+print size, and species metadata maps to wildness and risk labels. Results are
+stored in SQLite and shown in a vanilla JavaScript frontend."
+
+CURRENT SCOPE
+- Task type: MULTI-CLASS IMAGE CLASSIFICATION (not detection, not segmentation
+  in the production pipeline — segmentation.py exists but is NOT wired into
+  app.py or training).
+- 6 animal classes (footprint track images).
+- Local / Docker deployment tooling; no evidence of live cloud production deploy.
+- Educational/research disclaimer throughout.
+
+================================================================================
+2. COMPLETE PROJECT ARCHITECTURE
+================================================================================
+
+ACTUAL PIPELINE
+---------------
+Input Image (JPG/PNG upload)
+    ↓
+File validation (extension, size, PIL verify, secure_filename)
+    ↓
+Footprint pre-filter (MobileNetV2 ImageNet — optional, enabled by default)
+    ↓
+Preprocessing + TTA (OpenCV load → RGB → 224×224 → EfficientNet scaling × 5 views)
+    ↓
+Model (EfficientNetV2-S + custom classifier head → 6-class softmax)
+    ↓
+Post-ML calibration (temperature scaling, entropy filter, top-2 gap, class thresholds)
+    ↓
+Parallel CV post-processing (contour area → age; metadata lookup → wildness/risk;
+                             debug overlay image)
+    ↓
+SQLite history save + JSON response → Frontend display
+
+TRAINING PIPELINE (offline)
+---------------------------
+dataset/classification/{train,val,test}/<class>/*.jpg
+    ↓
+ImageDataGenerator (augmentation on train only) + EfficientNet preprocess_input
+    ↓
+EfficientNetV2-S (ImageNet weights, frozen then partially unfrozen)
+    ↓
+Custom head: GAP → BatchNorm → Dense(512, ReLU) → Dropout(0.4)
+              → Dense(256, ReLU) → Dropout(0.3) → Dense(6, softmax)
+    ↓
+Phase 1: train head (backbone frozen)
+Phase 2: fine-tune top 100 backbone layers (BatchNorm frozen in backbone)
+    ↓
+Evaluate on test split → save footprint_cnn_final.keras + metrics JSON
+
+COMPONENT CONNECTIONS
+---------------------
+Frontend (HTML/CSS/JS) ──HTTP──► Flask app.py
+app.py ──► preprocess.py (inference preprocessing)
+app.py ──► footprint_validator.py (upload gate)
+app.py ──► Keras model (backend/model/footprint_cnn_final.keras)
+app.py ──► age_features.py → age_estimation.py → species_metadata.py
+app.py ──► severity.py → species_metadata.py
+app.py ──► visualize.py (debug overlay)
+app.py ──► database.py → pawprint.db (SQLite)
+
+Training: scripts/train_model.py reads config.json, writes to backend/model/
+Evaluation: scripts/evaluate_model.py → reports/model_performance_report.md
+
+================================================================================
+3. TECHNOLOGIES ACTUALLY USED
+================================================================================
+
+PROGRAMMING LANGUAGES
+- Python 3.10/3.11 — backend, ML training, scripts, tests (requirements.txt,
+  Dockerfile, CI)
+- JavaScript (vanilla) — frontend/script.js
+- HTML5 / CSS3 — frontend/index.html, style.css
+- SQL — backend/database.py (SQLite DDL)
+- Bash — run.sh
+
+AI / MACHINE LEARNING
+- TensorFlow / Keras 2.15–2.16 — model train/load/predict (train_model.py,
+  app.py, footprint_validator.py)
+- scikit-learn — class weights, classification_report, confusion_matrix, TSNE
+  (train_model.py, evaluate_model.py)
+- Transfer learning — EfficientNetV2-S ImageNet weights (train_model.py)
+
+DEEP LEARNING
+- EfficientNetV2-S — primary classifier (train_model.py, app.py)
+- MobileNetV2 — footprint upload validator only (footprint_validator.py)
+- Mixed precision float16 — training only (train_model.py, config.json)
+
+COMPUTER VISION
+- OpenCV (cv2) — image load, resize, thresholding, contours, Canny, morphology
+  (preprocess.py, age_features.py, visualize.py, footprint_validator.py,
+  segmentation.py [unused in pipeline])
+- Pillow (PIL) — image verify, balancing augmentations (app.py, balance_dataset.py)
+
+BACKEND
+- Flask — REST API + static frontend serving (backend/app.py)
+- Flask-CORS — cross-origin (app.py)
+- Flask-Limiter — rate limiting on /predict (app.py)
+- Werkzeug — secure_filename, file handling (app.py)
+- Gunicorn — production WSGI (gunicorn.conf.py, Dockerfile, docker-compose.yml)
+
+FRONTEND
+- Vanilla HTML/CSS/JS single-page app — no React/Vue/Angular
+
+APIs
+- REST over HTTP — /health, /predict, /history, /classes, / (frontend)
+
+LIBRARIES IN requirements.txt BUT NOT USED IN APPLICATION PYTHON CODE
+(Grep found no imports in .py/.js/.html)
+- pandas, scikit-image, python-dotenv, tqdm
+These appear to be unused dependencies unless used in the Colab notebook.
+
+DATABASE / STORAGE
+- SQLite3 (pawprint.db) — scan history (database.py)
+- Filesystem — uploads (temp), model artifacts, dataset folders
+
+DEVELOPMENT / TRAINING TOOLS
+- pytest + pytest-cov — tests/ (conftest mocks TensorFlow for CI)
+- GitHub Actions CI — .github/workflows/ci.yml
+- TensorBoard — training callbacks (train_model.py)
+- Jupyter notebook — notebooks/PawPrintAI_Colab.ipynb (Colab GPU training)
+- matplotlib / seaborn — training/evaluation plots (train_model.py, evaluate_model.py)
+
+DEPLOYMENT
+- Local Flask dev server — run.sh → backend/app.py
+- Gunicorn — documented + Docker CMD
+- Docker + docker-compose — containerized local/production-style run
+- NOT determinable from the current project: any live public cloud deployment
+
+================================================================================
+4. DATASET ANALYSIS
+================================================================================
+
+DATASET NAME / SOURCE
+Not determinable from the current project.
+- Folder layout: dataset/classification/{train,val,test}/<class>/ and
+  dataset/raw/<class>/ (750 raw images total).
+- No Kaggle URL, citation, or collection methodology documented in code/README.
+
+NUMBER OF CLASSES: 6
+Class names (from class_indices.json):
+  black_bear, bob_cat, elephant, gray_fox, horse, lion
+
+CURRENT ON-DISK COUNTS (scripts/dataset_stats.py, run 2026-08-20)
+                    TRAIN    VAL     TEST    TOTAL
+black_bear            300     50       50      400
+bob_cat               300     50       53      403
+elephant              597     50       50      697
+gray_fox              300     50       50      400
+horse                 300     50       50      400
+lion                  300     50       50      400
+TOTAL                2097    300      303     2700
+
+TRAINING RUN COUNTS (latest model, training_metadata_20260304_000219.json)
+- train_samples: 2097 (matches current train folder)
+- val_samples: 108 (current val folder has 300 — val was expanded AFTER training)
+- test_samples: 190 (current test folder has 303 — test was expanded AFTER training)
+
+IMPORTANT: All reported accuracy metrics (69.47%) come from the 190-image test
+set used at training time, NOT the current 303-image test folder.
+
+CLASS DISTRIBUTION / BALANCE
+- Train: elephant has 597 images; other classes have 300 each → 2.0× imbalance
+  ratio (dataset_stats.py flags as "reasonably balanced" with threshold 2×).
+- Many train images are synthetic augmentations (prefix aug_bal_ from
+  balance_dataset.py).
+- Val/test on disk appear balanced (~50/class) but were smaller/imbalanced at
+  last training evaluation (see per-class support in metrics JSON below).
+
+SPLIT METHODOLOGY
+Not determinable from the current project.
+- Pre-split directory structure (train/val/test) — no random/stratified split
+  code found in repo.
+
+IMAGE DIMENSIONS
+- Training/inference: 224×224×3 (config.json, preprocess.py)
+
+IMAGE FORMATS
+- .jpg primarily (all 2700 classification images are .jpg on disk)
+- Config also allows .jpeg, .png, .gif, .bmp for training validation
+
+CORRUPTED / MISSING IMAGE HANDLING
+- Training: validate_dir() warns if class has < min_images_per_class (10)
+- Inference: PIL Image.verify(); cv2.imread returns None → error response
+- balance_dataset.py: verify() after saving augmented images; delete on failure
+- footprint_validator: fail-open on unexpected errors (allows image through)
+
+PER-CLASS TEST SUPPORT AT LAST EVALUATION (metrics_20260304_000219.json)
+  black_bear: 48 | bob_cat: 53 | elephant: 10 | gray_fox: 39
+  horse: 14 | lion: 26 | TOTAL: 190
+
+================================================================================
+5. DATA PREPROCESSING
+================================================================================
+
+TRAINING (ImageDataGenerator in train_model.py)
+- Resize: target_size=(224, 224)
+- Color: RGB implied by flow_from_directory
+- Normalization: EfficientNetV2 preprocess_input (not simple /255)
+- Augmentation (train only):
+    rotation_range: 30°
+    width_shift_range: 0.2
+    height_shift_range: 0.2
+    zoom_range: 0.3
+    horizontal_flip: true
+    vertical_flip: true
+    shear_range: 0.15
+    fill_mode: reflect
+    brightness_range: [0.75, 1.3]
+    channel_shift_range: 20.0
+- Val/test: preprocess_input only, no augmentation
+
+INFERENCE (backend/utils/preprocess.py)
+- cv2.imread → BGR to RGB
+- Resize 224×224
+- astype float32
+- EfficientNetV2 preprocess_input
+- TTA: 5 geometric variants then same preprocessing
+
+NOT USED IN PRODUCTION PIPELINE
+- segment_footprint() in segmentation.py — exists but not imported by app.py
+
+OFFLINE AUGMENTATION (balance_dataset.py, elephant_targeted_aug.py)
+- PIL-based: random crop/resize, rotation, flip, brightness/contrast/color jitter,
+  Gaussian blur, random black patch cutout
+- Purpose (from code comments): balance underrepresented classes; elephant-specific
+  boost
+
+WHY AUGMENTATION
+Code/doc reasoning: footprint photos vary in angle, lighting, substrate; augmentation
+increases diversity. balance_dataset.py explicitly targets >= 300 train images/class.
+
+================================================================================
+6. MODEL ARCHITECTURE
+================================================================================
+
+CURRENT MODEL (in production artifact footprint_cnn_final.keras)
+- Name: EfficientNetV2-S (tensorflow.keras.applications.EfficientNetV2S)
+- Type: Pretrained backbone + custom classification head (NOT a from-scratch CNN)
+- Backbone: EfficientNetV2-S, ImageNet weights, include_top=False
+- Input shape: (224, 224, 3)
+- Head (from train_model.py + config.json):
+    GlobalAveragePooling2D
+    → BatchNormalization
+    → Dense(512, ReLU)
+    → Dropout(0.4)
+    → Dense(256, ReLU)
+    → Dropout(0.3)
+    → Dense(6, softmax, dtype=float32)
+- Output shape: (6,) softmax probabilities
+- Activation: ReLU in dense layers, softmax output
+- Transfer learning: Phase 1 frozen backbone; Phase 2 unfreeze top 100 layers
+- BatchNorm in backbone frozen during fine-tune for stability
+- Model file size: ~200 MB (209,606,481 bytes)
+
+PREVIOUS CONFIGURATION (training_metadata_20260115_213918.json — Jan 2026 run)
+- Same backbone: EfficientNetV2-S
+- Smaller head: Dense(256, ReLU) → Dropout(0.5) → Dense(6, softmax)
+  (no second dense block, no BatchNorm in head)
+- fine_tune_layers: 50 (vs 100 now)
+- fine_tune_epochs: 20 (vs 30 now)
+- Less augmentation (no brightness_range, channel_shift in saved config)
+- train_samples: 1325 (vs 2097 now)
+
+WHY ARCHITECTURE CHANGED
+Not explicitly documented as a single decision, but evidence shows iterative
+experiments:
+- Larger classifier head (512→256 vs 256 only)
+- More fine-tuned layers (50 → 100)
+- More training data after balance_dataset.py (1325 → 2097)
+- Additional augmentation parameters in config.json
+Result: test accuracy 62.63% → 69.47% (see Section 8)
+
+================================================================================
+7. TRAINING PIPELINE
+================================================================================
+
+WHERE TRAINING HAPPENS
+- Primary script: scripts/train_model.py (run from project root)
+- Optional: notebooks/PawPrintAI_Colab.ipynb (Google Colab with T4 GPU metadata)
+
+LOSS FUNCTION
+- CategoricalCrossentropy with label_smoothing (0.1 at last training run per
+  metadata snapshot; current config.json says 0.05 — post-training config tweak)
+
+OPTIMIZER
+- Adam
+
+LEARNING RATE
+- Phase 1: 1e-4 (actual last run per training_metadata; config.json now says 2e-4)
+- Phase 2: LR / fine_tune_learning_rate_factor = 1e-4 / 10 = 1e-5
+
+BATCH SIZE: 32
+EPOCHS: 30 (phase 1) + up to 30 (phase 2; early stopping stopped phase 2 at 24)
+
+CALLBACKS
+- ModelCheckpoint (best val_accuracy → best_model_<timestamp>.keras)
+- EarlyStopping (monitor val_loss, patience=8, restore_best_weights)
+- ReduceLROnPlateau (patience=4, factor=0.5, min_lr=1e-7)
+- TensorBoard
+- Custom TrainingLogger
+
+CLASS WEIGHTS
+- compute_class_weight("balanced") applied during both phases
+
+MIXED PRECISION: enabled (mixed_float16 global policy)
+
+GPU/CPU
+- Mixed precision and Colab notebook imply GPU intended for training
+- Not determinable from the current project which hardware was actually used for
+  the Mar 2026 run (TensorBoard logs exist locally)
+
+SAVED ARTIFACTS
+- backend/model/footprint_cnn_final.keras (final model)
+- backend/model/class_indices.json
+- backend/model/metrics_<timestamp>.json
+- backend/model/training_history_<timestamp>.json
+- backend/model/training_metadata_<timestamp>.json
+- backend/model/training_curves.png, confusion_matrix.png, feature_embeddings_tsne.png
+
+================================================================================
+8. MODEL EVALUATION
+================================================================================
+
+LATEST / CURRENT MODEL RESULT
+Source: backend/model/metrics_20260304_000219.json
+Training timestamp: 20260304_000219 (March 4, 2026)
+
+METRIC                          VALUE           SPLIT TYPE
+-----------------------------------------------------------------
+Test accuracy                   69.47%          Held-out test (190 images)
+Test top-3 accuracy             93.68%          Test
+Test loss                       1.0455          Test
+Macro F1                        67.48%          Test
+Weighted F1                     69.84%          Test
+Best validation accuracy        ~68.52%         Val (phase 2, from training history)
+Final training accuracy         ~76.82%         Train (phase 2 end)
+
+The ~70% figure = TEST ACCURACY (not validation), from the latest metrics JSON.
+
+TRAINING vs VALIDATION (latest run)
+- Phase 1 best val acc: 67.59%
+- Phase 2 best val acc: 68.52%
+- Phase 2 final train acc: 76.82%
+→ Mild overfitting gap between train and val/test.
+
+PER-CLASS TEST PERFORMANCE (latest)
+Class         Precision  Recall   F1      Support  Assessment
+black_bear    0.604      0.667    0.634   48       Moderate; confused with horse/lion
+bob_cat       0.830      0.736    0.780   53       Best overall F1
+elephant      0.714      0.500    0.588   10       Low recall; tiny test support
+gray_fox      0.833      0.641    0.725   39       Good precision, moderate recall
+horse         0.500      0.857    0.632   14       High recall, low precision
+lion          0.655      0.731    0.691   26       Moderate
+
+RELIABILITY CAVEATS
+1. Test set at evaluation had only 190 images with uneven class counts — elephant
+   only 10 samples; metrics for elephant/horse are statistically weak.
+2. Current test folder (303 images) has NOT been re-evaluated with saved model in
+   committed reports (unless you re-run evaluate_model.py locally).
+3. Train set includes many synthetic aug_bal_ images — may not generalize as well
+   as real-only data.
+4. Inference adds TTA + rejection filters — live UX accuracy may differ from raw
+   test accuracy.
+
+PREVIOUS RESULT (Jan/Feb 2026 — metrics_20260115_213918.json)
+- Test accuracy: 62.63%
+- Macro F1: 55.54%
+- Elephant F1: 0.154 (major weakness)
+
+================================================================================
+9. CLASS IMBALANCE
+================================================================================
+
+EVIDENCE OF IMBALANCE
+- Jan training: 1325 train samples (elephant underrepresented before balancing)
+- Mar training: elephant 597 train vs 300 for other classes (2× ratio)
+- Class weights: balanced weights computed and used in training
+- Test set at eval: uneven supports (elephant 10, horse 14, lion 26)
+
+STRATEGIES USED
+1. scripts/balance_dataset.py — PIL augmentation to target >= 300 images/class
+   in train (prefix aug_bal_)
+2. scripts/elephant_targeted_aug.py — extra elephant-specific augmentations
+3. Keras ImageDataGenerator augmentation during training
+4. sklearn balanced class weights during fit
+5. Class-specific confidence threshold at inference (elephant requires 85%)
+
+NOT USED (no evidence in code)
+- SMOTE, oversampling at batch level, focal loss, explicit random oversampling
+
+================================================================================
+10. EXPERIMENTS AND MODEL IMPROVEMENT
+================================================================================
+
+Only experiments with evidence in training_metadata / metrics / config:
+
+| Experiment              | Change                                      | Result              | Improvement/Issue        |
+|-------------------------|---------------------------------------------|---------------------|--------------------------|
+| Jan 2026 baseline       | EfficientNetV2-S, 256-dense head, 50 FT layers, 1325 train | 62.63% test acc | Elephant F1 0.15 — severe |
+| Feb 2026 re-run           | Same config as Jan                          | 62.63% test acc     | No improvement           |
+| Mar 2026 dataset balance| balance_dataset → 2097 train images         | (combined w/ below) | Elephant F1 0.15→0.59    |
+| Mar 2026 architecture   | 512→256 head, 100 FT layers, 30 FT epochs, richer aug | 69.47% test acc | +6.84% test acc          |
+| Inference calibration   | TTA + temperature + entropy + class thresholds | Not re-evaluated on test | May reduce false positives live |
+| Footprint validator     | MobileNetV2 pre-filter                      | Not in offline metrics | Rejects bad uploads      |
+| Config tweak (post-train)| label_smoothing 0.1→0.05, LR 1e-4→2e-4 in config.json | Not yet trained | Pending experiment       |
+
+================================================================================
+11. INFERENCE / PREDICTION PIPELINE
+================================================================================
+
+New Image Upload
+    ↓
+Save to backend/uploads/ (temp, deleted in finally block)
+    ↓
+PIL verify + optional validate_footprint_image() [MobileNetV2 + heuristics]
+    ↓
+preprocess_image_tta() → batch shape (5, 224, 224, 3)
+    ↓
+model.predict(batch) → average softmax across 5 views
+    ↓
+Temperature scaling T=1.8 on probabilities
+    ↓
+argmax → class; confidence = max prob × 100
+    ↓
+Reject as "Unknown" if:
+  - confidence < class threshold (elephant 85%, horse 60%, others 55%, default 50%)
+  - entropy > 1.50
+  - top1 - top2 < 12%
+    ↓
+extract_footprint_area() + estimate_age_group() + estimate_severity()
+    ↓
+generate_debug_overlay() → base64 image
+    ↓
+save_scan() to SQLite → JSON response
+
+MODEL LOADING
+- At app startup: load_model(footprint_cnn_final.keras) or .h5 fallback
+- class_indices.json → IDX_TO_CLASS mapping
+- App exits if model or class indices fail to load
+
+CONFIDENCE DISPLAY
+- Frontend shows confidence % and color-coded bar (high/medium/low thresholds 80/50)
+
+================================================================================
+12. BACKEND
+================================================================================
+
+Framework: Flask (backend/app.py)
+Entry point: backend/app.py (also backend.app:app for Gunicorn)
+
+ENDPOINTS
+| Method | Endpoint  | Purpose                    | Input                    | Output                          |
+|--------|-----------|----------------------------|--------------------------|---------------------------------|
+| GET    | /         | Serve frontend SPA         | path (default index.html)| HTML/CSS/JS assets              |
+| GET    | /health   | Health check               | none                     | JSON status, model_loaded, etc. |
+| POST   | /predict  | Classify footprint         | multipart file field     | JSON prediction + debug_image   |
+| GET    | /classes  | List species classes       | none                     | JSON {classes, count}           |
+| GET    | /history  | Recent scans (limit 20)    | none                     | JSON array of scan records      |
+
+ERROR HANDLING
+- 400: bad file, invalid image, failed footprint validation
+- 413: payload too large
+- 503: model not loaded
+- 500: internal errors with logging
+- Post-processing failures degrade gracefully (Unknown wildness/age, empty debug)
+
+OTHER BACKEND FEATURES
+- Rate limiting: 100 requests / 3600 seconds on /predict
+- Security headers (CSP, HSTS, X-Frame-Options, etc.)
+- Rotating file logs (backend/logs/app.log)
+- CORS enabled
+
+CONFIG NOTE
+- app_config.json mentions CLIP validator; actual code uses MobileNetV2
+  (footprint_validator.py). Config is stale relative to implementation.
+
+================================================================================
+13. FRONTEND
+================================================================================
+
+Technologies: HTML5, CSS3, vanilla JavaScript (no framework)
+
+Features
+- Drag-and-drop + file picker upload
+- Image preview before analysis
+- POST /predict via FormData
+- Results card: species, confidence bar, age, wildness, risk
+- Toggle between original and OpenCV debug overlay
+- Slide-out history sidebar (GET /history)
+- "How it works" modal
+- Loading spinner, error display, disclaimer banners
+
+UI flow
+Upload → preview → "Analyze Footprint" → loader → results + history refresh
+
+FRONTEND RATING: MODERATE
+- More than a minimal demo (history drawer, debug toggle, modal, styled layout)
+- Not advanced (no component framework, routing, auth, or state management)
+
+================================================================================
+14. PROJECT STRUCTURE
+================================================================================
+
+PawPrintAI/
+├── backend/
+│   ├── app.py                 # Flask API + inference orchestration
+│   ├── app_config.json        # Runtime config (ports, limits, model paths)
+│   ├── database.py            # SQLite scan history
+│   ├── model/                 # Trained .keras model, metrics, plots, TensorBoard logs
+│   └── utils/
+│       ├── preprocess.py      # Inference preprocessing + TTA
+│       ├── footprint_validator.py  # MobileNetV2 upload gate
+│       ├── age_features.py    # Contour area extraction
+│       ├── age_estimation.py  # Age group rules
+│       ├── severity.py        # Wildness/risk lookup
+│       ├── species_metadata.py # Per-species thresholds and labels
+│       ├── visualize.py       # Debug overlay generation
+│       └── segmentation.py    # ROI segmentation (NOT used in app pipeline)
+├── frontend/
+│   ├── index.html             # SPA layout
+│   ├── style.css              # Styling
+│   └── script.js              # API calls + UI logic
+├── dataset/
+│   ├── classification/        # train / val / test splits by class
+│   ├── raw/                   # Original source images (~750)
+│   └── annotations/           # Empty/minimal in inspection
+├── scripts/
+│   ├── train_model.py         # Two-phase training pipeline
+│   ├── evaluate_model.py      # Offline evaluation + markdown report
+│   ├── balance_dataset.py     # Offline class balancing augmentations
+│   ├── elephant_targeted_aug.py
+│   ├── dataset_stats.py
+│   ├── diagnose.py
+│   └── visualize_model.py
+├── tests/                     # pytest API + validator tests
+├── notebooks/
+│   └── PawPrintAI_Colab.ipynb # Colab GPU training notebook
+├── reports/
+│   └── model_performance_report.md
+├── config.json                # ML training hyperparameters
+├── requirements.txt
+├── Dockerfile / docker-compose.yml
+├── gunicorn.conf.py
+├── run.sh                     # Local launch script
+├── ARCHITECTURE.md
+└── README.md
+
+================================================================================
+15. DEPLOYMENT
+================================================================================
+
+ACTUAL STATE: Local development + container-ready; NOT live cloud production.
+
+How to run (documented and implemented):
+1. ./run.sh → PYTHONPATH=. python backend/app.py → http://127.0.0.1:5000
+2. gunicorn -c gunicorn.conf.py backend.app:app
+3. docker compose up --build → port 5000
+
+Training: local machine or Google Colab (notebook provided; Colab metadata shows T4 GPU)
+
+No deployment URL, no cloud IaC (Terraform/K8s), no hosted demo link in repo.
+
+================================================================================
+16. PERFORMANCE
+================================================================================
+
+MEASURED / KNOWN
+- Model file size: ~200 MB
+- Gunicorn defaults: 1 worker, 4 threads (memory-conscious for TensorFlow)
+- Mixed precision during training (not inference-specific optimization)
+
+NOT determinable from the current project
+- Inference latency (ms per request)
+- Throughput under load
+- GPU usage during local inference
+- Batch inference optimization (inference is single-image TTA batch of 5)
+
+CODE-LEVEL OPTIMIZATIONS PRESENT
+- Lazy-loaded MobileNetV2 validator singleton
+- Temp upload file cleanup after each request
+- TTA batch of 5 (accuracy vs speed tradeoff, not speed optimization)
+- SQLite WAL mode for concurrent reads
+
+================================================================================
+17. SOFTWARE ENGINEERING ASPECTS
+================================================================================
+
+PRESENT IN PROJECT
+✓ Modular utils separated from Flask routes
+✓ JSON configuration (config.json, app_config.json)
+✓ Error handling with HTTP status codes + logging
+✓ REST API design with multiple endpoints
+✓ File upload validation and sanitization
+✓ Rotating logs
+✓ SQLite persistence
+✓ pytest test suite with TensorFlow mocking for CI
+✓ GitHub Actions CI on push/PR
+✓ Docker + Gunicorn production path
+✓ Reproducibility seed in training
+✓ requirements.txt dependency pinning (ranges)
+✓ Architecture documentation (ARCHITECTURE.md)
+
+WEAK / MISSING
+✗ segmentation.py unused — dead code relative to pipeline
+✗ app_config.json stale (CLIP vs MobileNetV2 mismatch)
+✗ Unused dependencies (pandas, scikit-image, dotenv, tqdm)
+✗ No API versioning beyond metadata string
+✗ No authentication
+✗ Limited integration tests with real model (tests mock TensorFlow)
+✗ No structured experiment tracking (MLflow/W&B) — manual JSON metrics only
+
+================================================================================
+18. MY ACTUAL CONTRIBUTION
+================================================================================
+
+STRONG CLAIMS (defensible if you ran training and experiments)
+- Built an end-to-end footprint classification web app (Flask API + HTML/JS UI)
+- Implemented 6-class transfer learning with EfficientNetV2-S and two-phase training
+- Created dataset balancing and elephant-targeted augmentation scripts
+- Achieved 69.47% test accuracy and 93.68% top-3 accuracy (Mar 2026 run — cite test set caveats)
+- Added inference safeguards: TTA, temperature scaling, entropy/gap filters, upload validator
+- Added OpenCV post-processing for contour-based age heuristic and debug visualization
+- Set up SQLite scan history, pytest + CI, Docker/Gunicorn deployment tooling
+
+MODERATE CLAIMS (mention with preparation)
+- Understanding of why transfer learning and fine-tuning help on small datasets
+- Class imbalance handling strategy (weights + offline aug + targeted elephant script)
+- Interpretation of confusion matrix failure modes (bear/horse, fox/bear)
+- Age/risk outputs as rule-based engineering on top of ML — not learned features
+- Colab notebook for GPU training workflow
+
+CLAIMS YOU SHOULD NOT MAKE
+- "Production-deployed" or "scalable cloud system" — no live deploy evidence
+- "State-of-the-art accuracy" — 69% test accuracy is modest
+- "Real-time" or "optimized inference" — no latency benchmarks
+- "Segmentation-based pipeline" — segmentation.py is not used in app/training path
+- "CLIP-based validation" — config mentions it; code uses MobileNetV2
+- "Deep learning age estimation" — age is threshold rules on contour pixel area
+- "Balanced dataset" without caveat — elephant 597 vs 300; synthetic aug-heavy
+- "Manually implemented entire CNN" — uses pretrained EfficientNetV2-S backbone
+- "90%+ accuracy" — that is top-3 test accuracy (93.68%), not top-1
+- That you personally wrote every line without AI assistance — be honest about tooling
+
+================================================================================
+19. INTERVIEW PREPARATION
+================================================================================
+
+20 BASIC QUESTIONS
+1. What problem does PawPrint AI solve?
+2. What are the six animal classes?
+3. What is the input to your system?
+4. What outputs does the user receive?
+5. Is this classification, detection, or segmentation?
+6. Why footprints instead of photos of whole animals?
+7. What framework serves your API?
+8. How does the frontend communicate with the backend?
+9. What database do you use and what do you store?
+10. What happens if someone uploads a non-image file?
+11. What is transfer learning in your project?
+12. What is EfficientNetV2-S?
+13. What image size does your model expect?
+14. How do you handle low-confidence predictions?
+15. What is test-time augmentation in your app?
+16. How is age group estimated?
+17. What disclaimer do you show users?
+18. How do you run the project locally?
+19. What is in your test suite?
+20. What would you tell a user to get the best prediction?
+
+20 TECHNICAL QUESTIONS
+1. Walk through the POST /predict pipeline step by step.
+2. Explain your two-phase training strategy (frozen vs fine-tuned layers).
+3. Why GlobalAveragePooling2D before dense layers?
+4. What loss function do you use and why label smoothing?
+5. How are class weights computed and applied?
+6. What augmentations do you apply at training vs inference?
+7. Explain your latest confusion matrix — where does the model fail?
+8. What is the difference between 69% top-1 and 94% top-3 accuracy?
+9. Why might validation accuracy (~68.5%) differ from test accuracy (~69.5%)?
+10. How does temperature scaling change softmax outputs at inference?
+11. Why use entropy and top-2 gap as rejection criteria?
+12. Describe OpenCV contour extraction for age features.
+13. Why is elephant the hardest class?
+14. What evidence of overfitting do you see in training curves?
+15. How does mixed precision affect training?
+16. What callbacks do you use and what do they monitor?
+17. How is the model saved and loaded?
+18. How do pytest tests run without installing TensorFlow in CI?
+19. Explain the dataset imbalance problem and your mitigations.
+20. Why might synthetic augmentation plateau performance below 80%?
+
+10 "WHY DID YOU USE X?" QUESTIONS
+1. Why EfficientNetV2-S instead of a custom CNN or ResNet?
+2. Why TensorFlow/Keras?
+3. Why 224×224 input resolution?
+4. Why Adam optimizer?
+5. Why categorical cross-entropy with label smoothing?
+6. Why fine-tune only the top 100 layers?
+7. Why Flask instead of FastAPI?
+8. Why SQLite for history?
+9. Why MobileNetV2 for upload validation?
+10. Why TTA at inference time?
+
+10 "WHAT WOULD YOU IMPROVE?" QUESTIONS
+1. How would you collect more real elephant and horse test data?
+2. How would you re-split or stratify train/val/test properly?
+3. How would you re-evaluate on the current 303-image test set?
+4. Would you remove synthetic aug from val/test to avoid distribution shift?
+5. Would you try EfficientNetV2M or fine-tune more layers?
+6. How would you add monitoring in a real deployment?
+7. How would you measure inference latency and optimize it?
+8. Would you replace rule-based age with a regression model — why/why not?
+9. How would you wire segmentation.py into the pipeline?
+10. How would you improve the bear vs horse confusion?
+
+================================================================================
+20. RESUME EXTRACTION
+================================================================================
+
+PROFESSIONAL PROJECT TITLE
+PawPrint AI — Animal Footprint Classification Web Application
+
+ONE-LINE DESCRIPTION (≤20 words)
+Flask web app that classifies animal footprint images into six species using
+EfficientNetV2-S transfer learning.
+
+TECHNOLOGY STACK (resume-worthy)
+Python, Flask, TensorFlow/Keras, EfficientNetV2, OpenCV, SQLite, JavaScript,
+Docker, pytest, GitHub Actions
+
+3 RESUME BULLETS — SOFTWARE ENGINEER FOCUS
+• Developed a full-stack footprint analysis web app with a Flask REST API, vanilla
+  JavaScript UI, SQLite scan history, file upload validation, rate limiting, and
+  Docker/Gunicorn deployment configuration.
+• Integrated a TensorFlow EfficientNetV2-S inference pipeline with test-time
+  augmentation, confidence calibration, and a MobileNetV2-based upload pre-filter
+  to reduce invalid predictions on out-of-distribution images.
+• Built automated pytest coverage with TensorFlow mocking and GitHub Actions CI,
+  plus modular backend utilities for preprocessing, logging, and configuration
+  management across training and serving workflows.
+
+3 RESUME BULLETS — AI/ML / COMPUTER VISION FOCUS
+• Trained a 6-class EfficientNetV2-S transfer learning model (two-phase head
+  training + partial fine-tuning) on 2,097 footprint images, achieving 69.5% test
+  accuracy and 93.7% top-3 accuracy on held-out data (Mar 2026 evaluation).
+• Addressed class imbalance via balanced class weights, offline PIL augmentation
+  (balance_dataset.py), and targeted elephant augmentation; improved elephant F1
+  from 0.15 to 0.59 between training iterations.
+• Implemented OpenCV contour feature extraction for heuristic age grouping and
+  evaluation tooling (confusion matrix, t-SNE embeddings, markdown performance
+  reports) to analyze per-species failure modes.
+
+Note: Use "69.5% test accuracy" only with context; top-3 is 93.7%. Test set was
+190 images at evaluation time.
+
+================================================================================
+21. PROJECT STRENGTH
+================================================================================
+
+RATINGS (1–10)
+- Technical depth:        7  (real ML pipeline + CV heuristics + full web stack)
+- Software Engineering:   7  (API, tests, CI, Docker, modular code)
+- AI/ML relevance:        8  (transfer learning, imbalance, evaluation artifacts)
+- Interview value:        8  (many explainable layers beyond "I called fit()")
+- Resume value:           7  (strong for new grad; metrics are honest not flashy)
+- OVERALL:                7.5
+
+BIGGEST STRENGTH
+End-to-end system you can demo live: upload → prediction → history, with documented
+training artifacts and iterative improvement story (62% → 69%).
+
+BIGGEST WEAKNESS
+Modest top-1 accuracy (~69%) on a small, partially synthetic, uneven test set;
+age/risk outputs are heuristic, not validated.
+
+BIGGEST INTERVIEW RISK
+Interviewer drills into low accuracy, synthetic data, or rule-based age/risk and
+asks why you did not collect more real data or use proper stratified splits.
+
+BEST THING TO IMPROVE BEFORE INTERVIEWS
+1. Re-run evaluate_model.py and be fluent in per-class confusion pairs.
+2. Understand train vs val vs test counts and the 190 vs 303 test discrepancy.
+3. Explain exactly which parts are ML vs rules vs metadata lookup.
+4. Prepare honest answer about AI-assisted development and what YOU validated.
+
+================================================================================
+22. FINAL PROJECT VERDICT
+================================================================================
+
+1. TOP 2 PROJECT ON SOFTWARE ENGINEER RESUME?
+   YES — if you lack other full-stack projects. It demonstrates API design, file
+   handling, DB, CI, Docker, and ML integration — not just a notebook.
+
+2. INCLUDE ON AI/ML RESUME?
+   YES — especially with the ML-focused bullets and metrics; pair with honest
+   discussion of limitations.
+
+3. RESUME SPACE (one page)?
+   ~4–6 lines: title, stack, 2–3 bullets. Do not over-emphasize if you have
+   stronger production SWE projects.
+
+4. FIVE CONCEPTS TO UNDERSTAND BEFORE RESUMING
+   ① Transfer learning + two-phase fine-tuning (frozen backbone → partial unfreeze)
+   ② Train/val/test splits and why your metrics used 190 test images
+   ③ Class imbalance handling (weights, offline aug, inference thresholds)
+   ④ Inference post-processing (TTA, temperature scaling, rejection rules)
+   ⑤ ML vs heuristic split (CNN species vs OpenCV+rules age/risk)
+
+5. IMPROVE BEFORE SWE APPLICATIONS
+   • Re-evaluate model on current test set; commit fresh report
+   • Remove or wire up dead code (segmentation.py); fix app_config CLIP mismatch
+   • Add 1–2 integration tests with real small model or saved fixtures
+   • Document dataset source and collection method
+   • Optional: deploy Docker image to a free tier and add README URL
+
+================================================================================
+ACCURACY STATEMENT
+================================================================================
+All metrics cited from backend/model/metrics_20260304_000219.json and
+training_metadata_20260304_000219.json unless noted otherwise.
+Dataset counts verified by running scripts/dataset_stats.py on 2026-08-20.
+Items marked "Not determinable" had no supporting evidence in the repository.
+
+================================================================================
+END OF ANALYSIS
+================================================================================

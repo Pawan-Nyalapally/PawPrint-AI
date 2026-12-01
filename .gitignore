@@ -8,31 +8,38 @@ ENV/
 .env
 
 # =====================================================
-# DATASETS (DO NOT COMMIT DATA)
+# DATASETS & UPLOADS
 # =====================================================
 dataset/
 backend/uploads/
 
 # =====================================================
-# PYTHON CACHE & COMPILED FILES
+# PYTHON CACHE & TESTING ARTIFACTS
 # =====================================================
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
+.coverage
+htmlcov/
 
 # =====================================================
-# LOGS & TEMP FILES
+# LOGS & TEMPORARY FILES
 # =====================================================
 *.log
+run_output.log
 logs/
 backend/logs/
 
 # =====================================================
-# MODEL ARTIFACTS (LARGE FILES)
+# MODEL ARTIFACTS & HEAVY OUTPUTS
 # =====================================================
 backend/model/*.keras
 backend/model/*.h5
+backend/model/archive/
 backend/model/logs_*/
+notebooks/*.keras
+notebooks/archive/
 
 # =====================================================
 # DATABASE FILES
@@ -42,22 +49,16 @@ backend/model/logs_*/
 *.sqlite3
 
 # =====================================================
-# OS FILES
+# SYSTEM & IDE FILES
 # =====================================================
 .DS_Store
 Thumbs.db
-
-# =====================================================
-# IDE / EDITOR FILES
-# =====================================================
 .vscode/
 .idea/
 *.swp
 *.swo
 
 # =====================================================
-# JUPYTER
+# JUPYTER NOTEBOOKS
 # =====================================================
 .ipynb_checkpoints/
-
-# ========================================

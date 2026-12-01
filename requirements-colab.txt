@@ -1,0 +1,13 @@
+# PawPrint AI — Colab-only extras
+#
+# Intentionally does NOT install or pin TensorFlow / numpy: Colab ships
+# GPU-ready builds, and downgrading them (as requirements.txt would) often
+# breaks the runtime and forces a restart.
+#
+# Install with:  pip install -q -r requirements-colab.txt
+
+scikit-learn
+matplotlib
+seaborn
+Pillow
+tqdm

@@ -42,6 +42,9 @@
                 <p class="subtitle">
                     Upload a clear footprint image to identify the animal, estimate age, and assess wildness.
                 </p>
+                <p class="disclaimer-banner" role="note">
+                    For educational and research use only — not for wildlife safety or emergency decisions.
+                </p>
             </header>
 
             <!-- HOW IT WORKS MODAL -->
@@ -56,6 +59,10 @@
                         <li>We map species to wildness and human risk levels.</li>
                     </ol>
                     <p class="muted">Tip: crop the image so the footprint fills most of the frame for best results.</p>
+                    <p class="disclaimer-text">
+                        Results are AI estimates and may be incorrect. Do not rely on this tool for wildlife safety,
+                        emergency response, or any decision that could affect human or animal welfare.
+                    </p>
                 </div>
             </div>
 
@@ -65,7 +72,13 @@
                     ondrop="handleDrop(event)" tabindex="0" aria-label="Upload footprint image">
                     <input type="file" id="imageInput" accept="image/*" onchange="previewImage(event)" hidden />
                     <div class="upload-inner">
-                        <span class="upload-icon">🐾</span>
+                        <span class="upload-icon">
+                            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="17 8 12 3 7 8"></polyline>
+                                <line x1="12" y1="3" x2="12" y2="15"></line>
+                            </svg>
+                        </span>
                         <div>
                             <strong class="upload-text">Click or drop a footprint image</strong>
                             <div class="upload-hint">JPG / PNG • Focused footprint gives best results</div>
@@ -95,7 +108,7 @@
             <div id="loader" class="loader-overlay" style="display: none;">
                 <div class="loader-card">
                     <div class="spinner"></div>
-                    <div class="loader-text" id="loaderText">Analyzing footprint…</div>
+                    <div class="loader-text" id="loaderText">Analyzing footprint...</div>
                 </div>
             </div>
 
@@ -135,7 +148,6 @@
                     <button class="secondary-btn" onclick="resetUI()">
                         Analyze Another Image
                     </button>
-                    <!-- <button id="downloadBtn" class="link-btn" onclick="downloadReport()" disabled>Download Report</button> -->
                 </div>
             </section>
 
@@ -144,7 +156,8 @@
 
             <!-- FOOTER -->
             <footer class="footer">
-                © 2025 PawPrint AI · Powered by EfficientNetV2
+                © 2026 PawPrint AI · Powered by EfficientNetV2<br />
+                <span class="footer-disclaimer">Not a substitute for professional wildlife assessment.</span>
             </footer>
 
         </div>
@@ -152,7 +165,7 @@
 
     <div class="overlay" id="sidebarOverlay" onclick="toggleHistory()"></div>
 
-    <script src="script.js?v=3" defer></script>
+    <script src="script.js?v=5" defer></script>
 
 </body>
 
